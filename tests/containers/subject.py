@@ -69,7 +69,7 @@ def main():
     elif case == "rename":
         os.rename("witness", "renamed")
     elif case == "chmod":
-        os.chmod("witness", 0o777)
+        os.chmod("witness", 0o400)
     elif case == "truncate":
         os.truncate("witness", 0)
     elif case == "child-exec":

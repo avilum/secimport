@@ -149,7 +149,8 @@ def verify():
         elif case == "rename":
             assert not witness.exists() and Path("renamed").read_bytes() == b"intact"
         elif case == "chmod":
-            assert witness.stat().st_mode & 0o777 == 0o777
+            assert witness.stat().st_mode & 0o777 == 0o400
+            witness.chmod(0o600)
         elif case == "truncate":
             assert witness.stat().st_size == 0
         Path("renamed").unlink(missing_ok=True)
