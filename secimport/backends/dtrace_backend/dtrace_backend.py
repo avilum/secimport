@@ -3,10 +3,11 @@ Import python modules with dtrace supervision.
 
 Copyright (c) 2022 Avi Lumelsky
 """
+
 import importlib
 import importlib.machinery  # important for importlib to work for our use case
 import os
-import stat
+import subprocess
 import time
 from pathlib import Path
 from typing import List
@@ -48,16 +49,22 @@ def run_dtrace_script_for_module(
         templates_dir=templates_dir,
     )
     output_file = BASE_DIR_NAME / f"dtrace_sandbox_{module_name}.log"
-    current_pid = os.getpid()
-    dtrace_command = f'{"sudo " if use_sudo else ""} dtrace -q -s {module_file_path} -p {current_pid} -o {output_file} &2>/dev/null'
-    print("(running dtrace supervisor): ", dtrace_command)
-    st = os.stat(module_file_path)
-    os.chmod(module_file_path, st.st_mode | stat.S_IEXEC)
-    os.system(dtrace_command)
-
-    # TODO: wait for dtrace to start explicitly using an event/fd, not time based - although 2 seconds is more than enough.
-    # TODO: add startup logs for dropped packets without python modules (until the first python enter takes place in the syscalls probe, the python module is null).
+    command = [
+        "dtrace",
+        "-q",
+        "-s",
+        module_file_path,
+        "-p",
+        str(os.getpid()),
+        "-o",
+        str(output_file),
+    ]
+    if use_sudo:
+        command.insert(0, "sudo")
+    supervisor = subprocess.Popen(command)
     time.sleep(5)
+    if supervisor.poll() is not None:
+        raise RuntimeError(f"DTrace exited during attachment with status {supervisor.returncode}")
     return True
 
 
@@ -89,21 +96,11 @@ def create_dtrace_script_for_module(
         templates_dir=templates_dir,
     )
 
-    # Creating a dscript file with the modified template
-    if not os.path.exists(BASE_DIR_NAME):
-        os.mkdir(BASE_DIR_NAME)
-
     module_file_name = os.path.join(BASE_DIR_NAME, f"dtrace_sandbox_{module_name}.d")
     with open(module_file_name, "w") as module_file:
         module_file.write(script_template)
 
-    # Making sure the script compiles
-    dtrace_compile_command = f"dtrace -s {module_file_name} -e"
-    compile_exit_code = os.system(dtrace_compile_command)
-    assert (
-        compile_exit_code == 0
-    ), f"Failed to compile the dtrace script at {module_file_name}"
-    print("Successfully compiled dtrace profile: ", module_file_name)
+    subprocess.run(["dtrace", "-s", module_file_name, "-e"], check=True)
     return module_file_name
 
 
@@ -119,13 +116,10 @@ def render_dscript_template(
     templates_dir: Path = TEMPLATES_DIR_NAME,
     default_template_filename: str = "default.template.d",
 ):
-    script_template = open(
-        templates_dir / default_template_filename,
-        "r",
-    ).read()
+    script_template = (templates_dir / default_template_filename).read_text()
 
     if destructive is True:
-        destructive = open(templates_dir / "headers/destructive.d", "r").read()
+        destructive = (templates_dir / "headers/destructive.d").read_text()
         script_template = script_template.replace("###DESTRUCTIVE###", destructive)
     else:
         script_template = script_template.replace("###DESTRUCTIVE###", "")
@@ -133,76 +127,42 @@ def render_dscript_template(
     # PYTHON instrumentations
     code_syscall_entry = ""
     if log_python_calls is True:
-        code_function_entry = open(
-            templates_dir / "actions/log_python_module_entry.d",
-            "r",
-        ).read()
-        code_function_exit = open(
-            templates_dir / "actions/log_python_module_exit.d",
-            "r",
-        ).read()
-        script_template = script_template.replace(
-            "###FUNCTION_ENTRY###", code_function_entry
-        )
-        script_template = script_template.replace(
-            "###FUNCTION_EXIT###", code_function_exit
-        )
+        code_function_entry = (templates_dir / "actions/log_python_module_entry.d").read_text()
+        code_function_exit = (templates_dir / "actions/log_python_module_exit.d").read_text()
+        script_template = script_template.replace("###FUNCTION_ENTRY###", code_function_entry)
+        script_template = script_template.replace("###FUNCTION_EXIT###", code_function_exit)
     else:
         script_template = script_template.replace("###FUNCTION_ENTRY###", "")
         script_template = script_template.replace("###FUNCTION_EXIT###", "")
 
     # SYSCALLS instrumentations
     if log_syscalls is True:
-        _code = open(
-            templates_dir / "actions/log_syscall.d",
-            "r",
-        ).read()
+        _code = (templates_dir / "actions/log_syscall.d").read_text()
         code_syscall_entry += f"{_code};\n"
 
     if log_file_system is True:
-        filter_fs_code = open(
-            templates_dir / "filters/file_system.d",
-            "r",
-        ).read()
+        filter_fs_code = (templates_dir / "filters/file_system.d").read_text()
         code_syscall_entry += f"{filter_fs_code}\n{{"
-        action_log_file_system = open(
-            templates_dir / "actions/log_file_system.d",
-            "r",
-        ).read()
+        action_log_file_system = (templates_dir / "actions/log_file_system.d").read_text()
         code_syscall_entry += f"{action_log_file_system}}}\n"
 
     if allow_networking is False or log_network is True:
-        filter_networking_code = open(
-            templates_dir / "filters/networking.d",
-            "r",
-        ).read()
+        filter_networking_code = (templates_dir / "filters/networking.d").read_text()
         code_syscall_entry += f"{filter_networking_code}{{\n"
 
         if log_network is True:
-            action_log_network = open(
-                templates_dir / "actions/log_network.d",
-                "r",
-            ).read()
+            action_log_network = (templates_dir / "actions/log_network.d").read_text()
             code_syscall_entry += f"{action_log_network}\n"
 
         if allow_networking is False:
-            action_kill = open(
-                templates_dir / "actions/kill_process.d",
-                "r",
-            ).read()
+            action_kill = (templates_dir / "actions/kill_process.d").read_text()
             code_syscall_entry += f"{action_kill}\n"
         code_syscall_entry += "}\n"
 
     if allow_shells is False:
-        filter_processes_code = open(
-            templates_dir / "filters/processes.d",
-            "r",
-        ).read()
+        filter_processes_code = (templates_dir / "filters/processes.d").read_text()
         code_syscall_entry += f"{filter_processes_code}{{\n"
-        action_kill_on_processing = open(
-            templates_dir / "actions/kill_on_processing.d",
-            "r",
-        ).read()
+        action_kill_on_processing = (templates_dir / "actions/kill_on_processing.d").read_text()
         code_syscall_entry += f"{action_kill_on_processing}}}\n"
 
     script_template = script_template.replace("###SYSCALL_ENTRY###", code_syscall_entry)
@@ -217,10 +177,7 @@ def render_dtrace_probe_for_module(
     templates_dir: Path = TEMPLATES_DIR_NAME,
 ) -> str:
     # Loading the probe allowlist template
-    probe_template = open(
-        templates_dir / "probes/module_syscalls_allowlist_template.d",
-        "r",
-    ).read()
+    probe_template = (templates_dir / "probes/module_syscalls_allowlist_template.d").read_text()
 
     # Adding a syscalls filter
     syscalls_filter = render_syscalls_filter(
@@ -231,32 +188,21 @@ def render_dtrace_probe_for_module(
     probe_template = probe_template.replace("###SYSCALL_FILTER###", syscalls_filter)
 
     # Adding a probe filter for the specified python module
-    supervision_filter = open(
-        templates_dir / "filters/is_current_module_under_supervision.d",
-        "r",
-    ).read()
+    supervision_filter = (
+        templates_dir / "filters/is_current_module_under_supervision.d"
+    ).read_text()
 
     # Adding the action according to the 'destructive' flag:  kill if destructive, log otherwise
     supervision_action = ""
     if destructive is True:
-        action_kill_process = open(
-            templates_dir / "actions/kill_process.d",
-            "r",
-        ).read()
+        action_kill_process = (templates_dir / "actions/kill_process.d").read_text()
         supervision_action = f"{{{action_kill_process}}}\n"
     else:
-        action_log_syscall = open(
-            templates_dir / "actions/log_syscall.d",
-            "r",
-        ).read()
+        action_log_syscall = (templates_dir / "actions/log_syscall.d").read_text()
         supervision_action = f"{{{action_log_syscall}}}\n"
 
     # Updating the template
-    probe_template = probe_template.replace(
-        "###SUPERVISED_MODULES_FILTER###", supervision_filter
-    )
-    probe_template = probe_template.replace(
-        "###SUPERVISED_MODULES_ACTION###", supervision_action
-    )
+    probe_template = probe_template.replace("###SUPERVISED_MODULES_FILTER###", supervision_filter)
+    probe_template = probe_template.replace("###SUPERVISED_MODULES_ACTION###", supervision_action)
     probe_template = probe_template.replace("###MODULE_NAME###", module_name)
     return probe_template

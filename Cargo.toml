@@ -1,0 +1,21 @@
+[package]
+name = "secimport"
+version = "0.12.0-rc.1"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+description = "Trace CPython system calls by module on Linux"
+
+[dependencies]
+clap = { version = "4.5", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml_ng = "0.10"
+tempfile = "3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[profile.release]
+strip = true
+lto = "thin"

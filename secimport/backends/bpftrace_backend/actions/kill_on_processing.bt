@@ -1,7 +1,7 @@
             if (###DESTRUCTIVE###){
-                printf("\nKILLING PROCESS %s - EXECUTED execve;\n", str(pid));
+                printf("\nKILLING PROCESS %d - EXECUTED execve;\n", pid);
                 printf("\t\tKILLING...\r\n");
-                system("pkill -9 python"); // optional. Please use "bpftrace --unsafe" or remove this line.
+                signal("SIGKILL");
                 printf("\t\tKILLED.\r\n");
                 exit(); // optional
             }

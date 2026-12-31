@@ -6,6 +6,7 @@ __pycache__/
 
 # C extensions
 *.so
+!secimport/backends/ebpf/bin/*/libsecimport_sdt.so
 
 # Distribution / packaging
 .Python
@@ -132,3 +133,7 @@ dmypy.json
 # Secimport files
 test_traced_modules.*
 sandbox.*
+/policy.yaml
+/policy.json
+/syscalls.txt
+/nsjail-seccomp-sandbox.sh

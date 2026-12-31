@@ -1,105 +1,33 @@
-<!-- START doctoc generated TOC please keep comment here to allow auto update -->
-<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
-**Table of Contents**  *generated with [DocToc](https://github.com/thlorenz/doctoc)*
+# Policy format
 
-- [YAML Profiles and Templates](#yaml-profiles-and-templates)
-- [Create a custom sandbox](#create-a-custom-sandbox)
-  - [1. Generate a profile for your application](#1-generate-a-profile-for-your-application)
-  - [2. Save the YAML output](#2-save-the-yaml-output)
-  - [3. Build a sandbox (dtrace script) from a yaml file](#3-build-a-sandbox-dtrace-script-from-a-yaml-file)
-  - [4. Run your app in your sandbox](#4-run-your-app-in-your-sandbox)
-
-<!-- END doctoc generated TOC please keep comment here to allow auto update -->
-
-# YAML Profiles and Templates
-It is very convenient to specify all of you policies, for all of your 3rd party and open source modules, in a single YAML file.
-
-# Create a custom sandbox
-1. Generate a profile for your application using the tracing script.
-2. Create a YAML security profile from your trace.
-3. Build a sandbox (dtrace script) from the yaml file
-1. Run your app in your sandbox!
-
-## 1. Generate a profile for your application
-```shell
-dtrace2) ➜  secimport git:(master) ✗ sudo dtrace -s secimport/templates/generate_profile.d -c "python -m http.server"
-
-Serving HTTP on :: port 8000 (http://[::]:8000/) ...
-
-CTRL + C
-
-
- Generated syscalls (yaml profile):
-    destructive: true
-    syscall_allowlist:
-        - __mac_syscall
-        - __pthread_canceled
-        - bind
-        - csrctl
-        - fgetattrlist
-...
-        - read
-        - ioctl
-        - stat64
-
-Done.
-```
-
-##  2. Save the YAML output
- After yout hit CTRL + C, after "Generated syscalls (yaml profile)", the YAML profile is printed.
-
-An example for a template is available in <a href="../secimport/profiles/example.yaml">example.yaml</a>.
-
- It should look like this:
-```shell
-# Example yaml file (with example syscalls)
-
+```yaml
 modules:
-  requests:
-    destructive: true
-    syscall_allowlist:
-      - write
-      - ioctl
-      - stat64
-  fastapi:
-    destructive: true
-    syscall_allowlist:
-      - bind
-      - fchmod
-      - stat64
-  uvicorn:
-    destructive: true
-    syscall_allowlist:
-      - getpeername
-      - getpgrp
-      - stat64
+  general_requirements:
+    syscall_allowlist: [exit_group]
+  /srv/app.py:
+    syscall_allowlist: [write]
 ```
 
- Save the output of dtrace into a local YAML file and proceed to step 3.
+Each key is the Python frame filename recorded in the trace. Frozen modules
+can have names such as `<frozen importlib._bootstrap>`. Keep the application
+paths and interpreter consistent between training and replay.
+`general_requirements` allows its syscalls across modules. Unknown syscall
+names fail validation against the native architecture table.
 
-## 3. Build a sandbox (dtrace script) from a yaml file
-Usage:<br>
-```shell
-python examples/create_profile_from_yaml.py <yaml_template_filename> <sandbox_target_filename>
-```
-Example:
-```shell
-python examples/create_profile_from_yaml.py secimport/profiles/example.yaml /tmp/example.d
-```
+For launched scripts and shells, `build` includes `brk` in
+`general_requirements`. CPython's allocator may need it during startup or
+shutdown even when training missed it. This applies to traces marked
+`# runtime: cpython`. Retrain older traces to get the new default.
+`run` uses your policy as written, including any decision to remove `brk`.
 
-Or, use the python API:
-```python
-import secimport, pathlib
+The sample above illustrates the format. CPython startup, site packages and
+application shutdown usually require additional calls. Train on representative
+inputs, inspect the summaries and repeat in audit mode. Include only the
+syscalls that the deployment needs.
 
-template_path = pathlib.Path(secimport.sandbox_helper.PROFILES_DIR_NAME / 'example.yaml')
-
-sandbox_code = secimport.sandbox_helper.build_module_sandbox_from_yaml_template(template_path)
-```
-
-
-## 4. Run your app in your sandbox
-```shell
-sudo dtrace -s /tmp/example.d -c "python"
-```
-
-And that's it!
+For per-module eBPF checks, a record must match that module's list or the
+general list. For `run --seccomp`, secimport builds the union of all lists,
+checks the syscall ABI and kills the process on an unlisted number. Removing
+a syscall from a single module leaves it available to the seccomp filter
+if another module still allows it. The optional boolean `destructive` field
+is used by legacy exporters. [CLI reference](CLI.md)

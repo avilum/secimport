@@ -1,0 +1,494 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>secimport 0.12.0rc1 · Release review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#162f31;font:16px/1.55 system-ui,sans-serif}
+main{max-width:990px;padding:32px clamp(18px,5vw,55px) 60px;margin:auto}
+header,footer,.key{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+header,footer,.label,th{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase}
+header{padding-bottom:18px;border-bottom:2px solid}h1,h2,h3,p{margin:0 0 12px}h1,h2{letter-spacing:-.04em;line-height:1.1}
+h1{font-size:clamp(37px,6vw,64px);max-width:740px;margin:20px 0}h2{font-size:30px}h3{font-size:17px}
+section{padding:30px 0;border-bottom:1px solid #bbc9c6}p{max-width:76ch}a,.pass{color:#006955}
+.label{color:#865116} .lead{font-size:19px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#385755;margin-top:25px}
+.grid div{background:#103a39;color:white;padding:18px}.grid b{display:block;color:#a2f0d0;font-size:32px;line-height:1.25;letter-spacing:-.04em}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:10px 6px;border-bottom:1px solid #d1d9d4;vertical-align:top}
+td:first-child{font-weight:600}th,.note,footer{color:#496062}.note{font-size:14px}.scroll{overflow:auto}
+code,pre{font:14px/1.55 ui-monospace,monospace;overflow-wrap:anywhere}pre{padding:16px;background:#e7ece6;white-space:pre-wrap;max-height:28rem;overflow:auto;font-size:12px}
+details{border-top:1px solid #ccd7d2;padding:11px 0}summary{cursor:pointer;color:#006955;font-weight:600}
+li{padding:4px 0}ol,ul{padding-left:22px}.series{display:grid;grid-template-columns:minmax(108px,25%) 1fr 87px;gap:9px;align-items:center;font-size:14px;margin:10px 0}.series b{text-align:right;font-variant-numeric:tabular-nums}.series span{background:#e0e6e1}.series i{height:13px;display:block;background:#007561}.series:first-child i{background:#758888}
+footer{padding:20px 0}@media(max-width:620px){.grid{grid-template-columns:1fr}.grid div{padding:10px 16px}.grid b{display:inline-block;margin-right:10px;font-size:25px}td,th{font-size:12px}td{overflow-wrap:anywhere}}
+@media print{body{background:white;font-size:11pt}main{padding:0}.grid div,.grid b{color:black}details{display:none}table,.grid,h2{break-inside:avoid}h2{break-after:avoid}}
+</style>
+<main><header><span>secimport / 0.12.0rc1</span><span>Release review · 31 Dec 2026</span></header>
+<section><div class="label">Decision &nbsp; / &nbsp; Hold publication</div>
+<h1>Release candidate review</h1>
+<p class="lead">The replay fix held up on Linux. Check the native test results for the exact commit you intend to tag.</p>
+<p>Wait for both native runners and packaging to pass on the intended commit. Confirm the PyPI token, then publish <code>v0.12.0rc1</code> as a prerelease.</p>
+<div class="grid"><div><b>6 / 6</b>ARM64 images passed</div><div><b>72</b>paired allow / deny tests</div><div><b>7.6×</b>faster policy build</div></div></section>
+<section><h2>What changed since master</h2>
+<p>Local <code>master</code>, GitHub <code>master</code> and remote <code>HEAD</code> all resolved to <a href="https://github.com/avilum/secimport/commit/4fff318f1ab5652df122bee8595eebd957a4a429">4fff318</a>. They share one baseline. The candidate changes 115 files before this report, including 39 new files, 56 edits and 20 deletions.</p>
+<table><thead><tr><th>Area</th><th>Master · 0.11.0</th><th>Candidate · 0.12.0rc1</th></tr></thead><tbody>
+<tr><td>Linux CLI</td><td>Python, Typer and generated tracing scripts</td><td>Standalone Rust executable with a libbpf loader, kernel program and probe shim. Python entry point retained.</td></tr>
+<tr><td>Tracing</td><td>Static Python probes and x86-64 syscall numbers</td><td>Stock CPython on ARM64 and x86-64. Per-thread module tracking handles nested calls, yields and exceptions.</td></tr>
+<tr><td>Policy</td><td>Build emits extra tracing scripts</td><td>Run reads YAML. Optional seccomp enforces a process-wide syscall list inherited by children.</td></tr>
+<tr><td>Delivery</td><td>Build and upload at release</td><td>Native builds and image tests on both Linux runners. Check the exact distributions before upload. Updated examples, Docker setup and security guidance.</td></tr></tbody></table>
+<p class="note">Module-level eBPF signals may arrive after a syscall takes effect. Seccomp blocks unlisted calls before they execute. Allowed calls and inherited file descriptors remain available.</p><details><summary>Review all 115 paths · A added, M modified, D deleted</summary><pre>A	.dockerignore
+M	.github/ISSUE_TEMPLATE/bug_report.md
+M	.github/ISSUE_TEMPLATE/feature_request.md
+M	.github/dependabot.yml
+A	.github/workflows/native.yml
+M	.github/workflows/python-publish.yml
+M	.gitignore
+M	.pre-commit-config.yaml
+A	Cargo.lock
+A	Cargo.toml
+M	README.md
+M	SECURITY.md
+M	docker/README.md
+M	docker/build.sh
+M	docker/docker/Dockerfile
+M	docker/docker/setup.sh
+M	docker/run.sh
+M	docs/CHANGELOG.md
+M	docs/CLI.md
+M	docs/CONTRIBUTING.md
+M	docs/EXAMPLES.md
+M	docs/FAQ.md
+M	docs/INSTALL.md
+M	docs/MAC_OS_USERS.md
+M	docs/PERFORMANCE.md
+M	docs/ROADMAP.md
+A	docs/TESTING.md
+M	docs/TRACING_PROCESSES.md
+M	docs/YAML_PROFILES.md
+M	examples/cli/dtrace/example.d
+M	examples/cli/dtrace/run_dtrace_example.sh
+M	examples/cli/ebpf/create_sandbox_from_yaml_or_json_policy/create_profile_from_yaml.py
+M	examples/cli/ebpf/create_sandbox_from_yaml_or_json_policy/create_profile_from_yaml.sh
+M	examples/cli/ebpf/create_sandbox_from_yaml_or_json_policy/example.yaml
+D	examples/cli/ebpf/disable_os_system_usage/example_detect_code_execution.sh
+D	examples/cli/ebpf/example_logs/fastapi_example.txt
+M	examples/cli/ebpf/fastapi/fastapi_example.sh
+M	examples/cli/ebpf/fastapi/fastapi_main.py
+D	examples/cli/ebpf/fastapi/nsjail-seccomp-sandbox.sh
+D	examples/cli/ebpf/fastapi/policy.json
+D	examples/cli/ebpf/fastapi/policy.yaml
+D	examples/cli/ebpf/fastapi/syscalls.txt
+D	examples/cli/ebpf/forbid_specific_syscall_used_by_any_module/processing_sandbox.bt
+M	examples/cli/ebpf/requests_demo/README.md
+D	examples/cli/ebpf/requests_demo/nsjail-seccomp-sandbox.sh
+D	examples/cli/ebpf/requests_demo/policy.json
+D	examples/cli/ebpf/requests_demo/policy.yaml
+D	examples/cli/ebpf/requests_demo/syscalls.txt
+D	examples/cli/ebpf/restrict_specific_modules_syscall_by_syscall_name_and_kill_on_violation/example.bt
+M	examples/cli/ebpf/torch_demo/pytorch_example.py
+D	examples/cli/ebpf/trace_syscalls/trace.bt
+A	examples/cli/workload.py
+M	examples/python_api/example.py
+M	examples/python_api/example2.py
+M	examples/python_api/malicious.py
+M	examples/python_api/malicious_with_secure_import.py
+D	nsjail-seccomp-sandbox.sh
+M	poetry.lock
+D	policy.json
+D	policy.yaml
+M	pyproject.toml
+A	scripts/benchmark.py
+A	scripts/build_native.sh
+M	scripts/check.sh
+A	scripts/check_dist.py
+M	scripts/run_sandbox.sh
+M	scripts/run_tests.sh
+A	scripts/test_images.py
+D	scripts/update_docs_table_of_contents.sh
+A	secimport/_portable_build.py
+M	secimport/backends/bpftrace_backend/actions/kill_on_processing.bt
+M	secimport/backends/bpftrace_backend/actions/kill_process.bt
+M	secimport/backends/bpftrace_backend/bpftrace_backend.py
+M	secimport/backends/bpftrace_backend/default.template.bt
+D	secimport/backends/bpftrace_backend/generate_profile.bt
+D	secimport/backends/bpftrace_backend/new_template.bt
+A	secimport/backends/common/syscall_table.py
+A	secimport/backends/common/syscalls/aarch64.json
+A	secimport/backends/common/syscalls/x86_64.json
+M	secimport/backends/common/system_calls.py
+M	secimport/backends/common/utils.py
+M	secimport/backends/dtrace_backend/dtrace_backend.py
+A	secimport/backends/ebpf/bin/aarch64/libsecimport_sdt.so
+A	secimport/backends/ebpf/bin/aarch64/secimport
+A	secimport/backends/ebpf/bin/aarch64/secimport-loader
+A	secimport/backends/ebpf/bin/x86_64/libsecimport_sdt.so
+A	secimport/backends/ebpf/bin/x86_64/secimport
+A	secimport/backends/ebpf/bin/x86_64/secimport-loader
+A	secimport/backends/ebpf/build.sh
+A	secimport/backends/ebpf/loader.c
+A	secimport/backends/ebpf/maps.h
+A	secimport/backends/ebpf/native.py
+A	secimport/backends/ebpf/probes.py
+A	secimport/backends/ebpf/runner.py
+A	secimport/backends/ebpf/sdt_shim.c
+A	secimport/backends/ebpf/secimport.aarch64.bpf.o
+A	secimport/backends/ebpf/secimport.bpf.c
+A	secimport/backends/ebpf/secimport.x86_64.bpf.o
+M	secimport/cli.py
+M	secimport/profiles/trace.bt
+M	secimport/sandbox_helper.py
+A	src/main.rs
+A	src/policy.rs
+A	src/supervisor.rs
+D	syscalls.txt
+A	tests/containers/subject.py
+A	tests/containers/suite.py
+M	tests/test_bpftrace_backend.py
+M	tests/test_dtrace_backend.py
+A	tests/test_native_bpf.py
+A	tests/test_native_bpf_linux.py
+A	tests/test_native_supervisor.py
+M	tests/test_sandbox_helper.py
+M	tests/test_secimport_cli.py
+A	tests/test_syscall_table.py</pre></details></section><section><h2>Open pull requests</h2>
+<p>Thanks to <a href="https://github.com/wkpark">@wkpark</a> for both proposals and for investigating stock Python support on ARM. This review compares behavior at the two PR heads. Neither patch was merged into the candidate.</p>
+<h3><a href="https://github.com/avilum/secimport/pull/48">#48 · Support stapsdt</a> · 9f990f7</h3>
+<p>The bundled shim supplies probes on stock CPython without a separate stapsdt installation. A failed supervisor raises an exception even under <code>python -O</code>. The optimized interpreter test also checks that a nested socket call produces a violation and SIGKILL. Attaching to an existing PID still requires static probes.</p>
+<h3><a href="https://github.com/avilum/secimport/pull/49">#49 · Docker build and scripts</a> · 1d0c9fb</h3>
+<p>The multi-stage image supports builds from other directories and a configurable host port. Networking defaults to off. Setting <code>PORT</code> publishes on loopback. The default image omits uv, FastAPI, Uvicorn and automatic source mounts.</p>
+<details open><summary>Live Docker check · ARM64</summary>
+<p>Ran <code>docker/build.sh</code> from outside the checkout. Started <code>PORT=9000 docker/run.sh python -m http.server 8000</code> and fetched the example from the host. All 187 bytes matched the source. With PORT unset, only the loopback interface was present. Trace, build and seccomp replay completed without a violation.</p>
+<pre>127.0.0.1:9000 → 8000/tcp
+GET /workload.py   HTTP 200
+SHA-256  ca4b352cf0e3b108834eddbfbe2418b44071bd698a2362353ae9db7516f224b1</pre></details>
+</section><section><h2>One comparison with master</h2>
+<p>Each builder read the same 1,000 module and syscall pairs. The benchmark checked both YAML and JSON after each run. Master also wrote two tracing scripts.</p>
+<div><div class="series">Master wheel<span><i style="width:100%"></i></span><b>108.52 ms</b></div>
+<div class="series">RC wheel<span><i style="width:13.09%"></i></span><b>14.20 ms</b></div>
+<div class="series">RC standalone<span><i style="width:0.76%"></i></span><b>0.82 ms</b></div></div>
+<p class="note">Fresh installs from the exported Git commit and the rebuilt RC wheel. CPython 3.14.11, ARM64 Linux. Median of 15 rotating rounds after warm-up.</p>
+<h2 style="margin-top:30px">Runtime still costs time</h2>
+<p>Master’s tracer needs static probes and x86-64 syscall numbers. The runtime baseline below is the earlier unreleased Rust build. Both Rust versions used <code>run --seccomp</code>.</p>
+<div class="scroll"><table><thead><tr><th>Median · ms</th><th>Earlier Rust</th><th>RC</th><th>Plain Python</th></tr></thead><tbody>
+<tr><td>Write and exit</td><td>299.36</td><td>44.24</td><td>5.94</td></tr>
+<tr><td>100k JSON records</td><td>897.09</td><td>194.88</td><td>73.29</td></tr>
+<tr><td>Loop only</td><td>707.88</td><td>132.40</td><td>40.57</td></tr></tbody></table></div>
+<p>On Dec 30, the JSON command took 78% less time after the change. The loader wakes when the target exits and the kernel reads the current module from a per-thread slot. Tracking Python calls still costs about 3.3× in the loop.</p>
+<p><b>Dec 31 retest from the wheel.</b> The JSON command took 213.93 ms versus 78.81 ms plain. The loop took 141.06 ms versus 41.77 ms plain. These separate runs used CPython 3.15.3 on ARM64 with 15 rounds each. The first comparison pinned CPU 0. The retest used default scheduling.</p><details><summary>Measured ranges · fresh master build and RC runtime</summary><pre>aarch64 7.3.7-orbstack 3.14.11
+before       total   108.52 ms (range 102.52–135.37)
+after        total    14.20 ms (range 13.20–19.36)
+standalone   total     0.82 ms (range 0.75–1.31)
+
+Testing 3.15.3 (main, Dec 19 2026, 03:06:03) [GCC 14.2.0] 7.3.7-orbstack
+Counter({(&#x27;trace&#x27;, 0, 0): 10, (&#x27;run&#x27;, 0, 0): 10, (&#x27;run&#x27;, &#x27;--seccomp&#x27;, 0, 0): 10})
+aarch64 7.3.7-orbstack 3.15.3
+One write
+python       total     6.90 ms (range 6.07–20.61)
+trace        total    49.33 ms (range 42.91–70.42)
+audit        total    48.66 ms (range 43.11–76.95)
+seccomp      total    49.03 ms (range 43.94–66.49)
+100,000 JSON records
+python       total    78.81 ms (range 73.72–127.25)
+python       loop     41.77 ms (range 40.18–64.57)
+trace        total   213.86 ms (range 198.25–236.36)
+trace        loop    139.01 ms (range 135.34–164.69)
+audit        total   213.17 ms (range 200.57–262.98)
+audit        loop    144.12 ms (range 135.93–174.33)
+seccomp      total   213.93 ms (range 196.61–239.27)
+seccomp      loop    141.06 ms (range 132.77–156.06)</pre></details></section><section><h2>What actually ran</h2>
+<p>After remapping local build paths, we repeated the six-image suite and the x86-64 guest test with the branch executables. Both passed. The earlier wheel evidence below identifies the separate Ubuntu builds used for packaging.</p>
+<details><summary>Final branch executables · SHA-256</summary><pre>ARM64   bfa1b8026c38972fc0287bf269fe6924612cea350784fdb2480b5fa58e44189d
+x86-64  afd1d3360284d8c5288f8b2102d5f991d562792c33ad6949665dfd9e05063928</pre></details>
+<p><b>Replay.</b> On CPython 3.14.11 the earlier build printed the expected output, then died with SIGSYS in 10 of 10 runs. New CPython policies include the allocator’s <code>brk</code> call. The fixed build passed 10 of 10. The wheel repeated that result on 3.15.3. Regenerate old policies with <code>trace</code> and <code>build</code>.</p>
+<p><b>Ubuntu regression.</b> Optimized Python 3.12 failed to attach static probes in the nested <code>secure_import</code> test. Switching that API to the bundled probe shim restored the expected violation log and SIGKILL. The test passed again with the extracted wheel.</p>
+<table><thead><tr><th>Suite</th><th>Observed result</th></tr></thead><tbody>
+<tr><td>Rust</td><td>5 tests passed on macOS. Formatting and Clippy passed. Clippy also checked both Linux musl targets with warnings denied.</td></tr>
+<tr><td>Python</td><td>Ubuntu 24.04 ARM64 passed 38 of 41, including six live kernel tests. Two DTrace checks and one non-Linux check skipped. macOS passed 33 of 41 with eight skips.</td></tr>
+<tr><td>ARM64 kernel</td><td>Six official images passed with the local candidate binaries and again with the rebuilt executable. The matrix below counts the rebuilt run once.</td></tr>
+<tr><td>x86-64 kernel</td><td>The wheel’s executable passed the integration suite on Debian with CPython 3.13.5 in QEMU. Native x86-64 remains a hosted CI check.</td></tr>
+<tr><td>Packaging</td><td>Built both architectures with Ubuntu toolchains and cross-compiled Rust. Both archives passed strict Twine checks. Eight native files matched the build outputs in each archive. The installed command reported 0.12.0-rc.1 outside the project.</td></tr>
+</tbody></table>
+<p>Each ARM64 image ran 12 operations twice. First the policy allowed the operation. Then it denied the relevant syscall and the suite required SIGSYS. File tests also checked the name, permissions and contents. A separate child process verified inherited exec denial.</p>
+<table><thead><tr><th>Official image</th><th>Python</th><th>Clean replays</th><th>Paired tests</th></tr></thead><tbody><tr><td>python:3.11-slim</td><td>3.11.18</td><td class="pass">3 / 3</td><td class="pass">12 / 12</td></tr><tr><td>python:3.14-slim</td><td>3.14.11</td><td class="pass">3 / 3</td><td class="pass">12 / 12</td></tr><tr><td>python:latest</td><td>3.15.3</td><td class="pass">3 / 3</td><td class="pass">12 / 12</td></tr><tr><td>python:slim</td><td>3.15.3</td><td class="pass">3 / 3</td><td class="pass">12 / 12</td></tr><tr><td>python:alpine</td><td>3.15.3</td><td class="pass">3 / 3</td><td class="pass">12 / 12</td></tr><tr><td>python:3.16-rc-slim</td><td>3.16.0a3</td><td class="pass">3 / 3</td><td class="pass">12 / 12</td></tr></tbody></table><p class="note">Linux 7.3.7-orbstack. Each image ran offline with a read-only root. Tests also covered attribution across threads and generators, loss of the tracer, startup without tracing capabilities and socket denial with Python monitoring disabled.</p><details><summary>Image digests, binary SHA-256 and case names · original JSON</summary><pre>[
+  {
+    &quot;image&quot;: &quot;python:3.11-slim&quot;,
+    &quot;digest&quot;: &quot;python@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d&quot;,
+    &quot;binary_sha256&quot;: &quot;1c8e9e01df83ff6eba2d74bffe8238eca9ff230620e83ee35b8245fa9e12a682&quot;,
+    &quot;tracer_loss&quot;: &quot;workload terminated&quot;,
+    &quot;python&quot;: &quot;3.11.18&quot;,
+    &quot;machine&quot;: &quot;aarch64&quot;,
+    &quot;kernel&quot;: &quot;7.3.7-orbstack&quot;,
+    &quot;trace_build_run&quot;: &quot;passed&quot;,
+    &quot;seccomp_cases&quot;: [
+      &quot;child-exec&quot;,
+      &quot;chmod&quot;,
+      &quot;exec&quot;,
+      &quot;fork&quot;,
+      &quot;heap-query&quot;,
+      &quot;rename&quot;,
+      &quot;socket&quot;,
+      &quot;socketpair&quot;,
+      &quot;spawn&quot;,
+      &quot;thread-socket&quot;,
+      &quot;truncate&quot;,
+      &quot;unlink&quot;,
+      &quot;without-hook&quot;
+    ],
+    &quot;unprivileged_attach&quot;: &quot;refused before workload&quot;
+  },
+  {
+    &quot;image&quot;: &quot;python:3.14-slim&quot;,
+    &quot;digest&quot;: &quot;python@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0&quot;,
+    &quot;binary_sha256&quot;: &quot;1c8e9e01df83ff6eba2d74bffe8238eca9ff230620e83ee35b8245fa9e12a682&quot;,
+    &quot;tracer_loss&quot;: &quot;workload terminated&quot;,
+    &quot;python&quot;: &quot;3.14.11&quot;,
+    &quot;machine&quot;: &quot;aarch64&quot;,
+    &quot;kernel&quot;: &quot;7.3.7-orbstack&quot;,
+    &quot;trace_build_run&quot;: &quot;passed&quot;,
+    &quot;seccomp_cases&quot;: [
+      &quot;child-exec&quot;,
+      &quot;chmod&quot;,
+      &quot;exec&quot;,
+      &quot;fork&quot;,
+      &quot;heap-query&quot;,
+      &quot;rename&quot;,
+      &quot;socket&quot;,
+      &quot;socketpair&quot;,
+      &quot;spawn&quot;,
+      &quot;thread-socket&quot;,
+      &quot;truncate&quot;,
+      &quot;unlink&quot;,
+      &quot;without-hook&quot;
+    ],
+    &quot;unprivileged_attach&quot;: &quot;refused before workload&quot;
+  },
+  {
+    &quot;image&quot;: &quot;python:latest&quot;,
+    &quot;digest&quot;: &quot;python@sha256:df4a11766eb1fc814c2c6ee97f40f2b1344721187b8ba625cd4339577823c1c3&quot;,
+    &quot;binary_sha256&quot;: &quot;1c8e9e01df83ff6eba2d74bffe8238eca9ff230620e83ee35b8245fa9e12a682&quot;,
+    &quot;tracer_loss&quot;: &quot;workload terminated&quot;,
+    &quot;python&quot;: &quot;3.15.3&quot;,
+    &quot;machine&quot;: &quot;aarch64&quot;,
+    &quot;kernel&quot;: &quot;7.3.7-orbstack&quot;,
+    &quot;trace_build_run&quot;: &quot;passed&quot;,
+    &quot;seccomp_cases&quot;: [
+      &quot;child-exec&quot;,
+      &quot;chmod&quot;,
+      &quot;exec&quot;,
+      &quot;fork&quot;,
+      &quot;heap-query&quot;,
+      &quot;rename&quot;,
+      &quot;socket&quot;,
+      &quot;socketpair&quot;,
+      &quot;spawn&quot;,
+      &quot;thread-socket&quot;,
+      &quot;truncate&quot;,
+      &quot;unlink&quot;,
+      &quot;without-hook&quot;
+    ],
+    &quot;unprivileged_attach&quot;: &quot;refused before workload&quot;
+  },
+  {
+    &quot;image&quot;: &quot;python:slim&quot;,
+    &quot;digest&quot;: &quot;python@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a&quot;,
+    &quot;binary_sha256&quot;: &quot;1c8e9e01df83ff6eba2d74bffe8238eca9ff230620e83ee35b8245fa9e12a682&quot;,
+    &quot;tracer_loss&quot;: &quot;workload terminated&quot;,
+    &quot;python&quot;: &quot;3.15.3&quot;,
+    &quot;machine&quot;: &quot;aarch64&quot;,
+    &quot;kernel&quot;: &quot;7.3.7-orbstack&quot;,
+    &quot;trace_build_run&quot;: &quot;passed&quot;,
+    &quot;seccomp_cases&quot;: [
+      &quot;child-exec&quot;,
+      &quot;chmod&quot;,
+      &quot;exec&quot;,
+      &quot;fork&quot;,
+      &quot;heap-query&quot;,
+      &quot;rename&quot;,
+      &quot;socket&quot;,
+      &quot;socketpair&quot;,
+      &quot;spawn&quot;,
+      &quot;thread-socket&quot;,
+      &quot;truncate&quot;,
+      &quot;unlink&quot;,
+      &quot;without-hook&quot;
+    ],
+    &quot;unprivileged_attach&quot;: &quot;refused before workload&quot;
+  },
+  {
+    &quot;image&quot;: &quot;python:alpine&quot;,
+    &quot;digest&quot;: &quot;python@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b&quot;,
+    &quot;binary_sha256&quot;: &quot;1c8e9e01df83ff6eba2d74bffe8238eca9ff230620e83ee35b8245fa9e12a682&quot;,
+    &quot;tracer_loss&quot;: &quot;workload terminated&quot;,
+    &quot;python&quot;: &quot;3.15.3&quot;,
+    &quot;machine&quot;: &quot;aarch64&quot;,
+    &quot;kernel&quot;: &quot;7.3.7-orbstack&quot;,
+    &quot;trace_build_run&quot;: &quot;passed&quot;,
+    &quot;seccomp_cases&quot;: [
+      &quot;child-exec&quot;,
+      &quot;chmod&quot;,
+      &quot;exec&quot;,
+      &quot;fork&quot;,
+      &quot;heap-query&quot;,
+      &quot;rename&quot;,
+      &quot;socket&quot;,
+      &quot;socketpair&quot;,
+      &quot;spawn&quot;,
+      &quot;thread-socket&quot;,
+      &quot;truncate&quot;,
+      &quot;unlink&quot;,
+      &quot;without-hook&quot;
+    ],
+    &quot;unprivileged_attach&quot;: &quot;refused before workload&quot;
+  },
+  {
+    &quot;image&quot;: &quot;python:3.16-rc-slim&quot;,
+    &quot;digest&quot;: &quot;python@sha256:3de9552f566e7435c779525807b5465a85ba7eb96d1698c46191b5983be6c985&quot;,
+    &quot;binary_sha256&quot;: &quot;1c8e9e01df83ff6eba2d74bffe8238eca9ff230620e83ee35b8245fa9e12a682&quot;,
+    &quot;tracer_loss&quot;: &quot;workload terminated&quot;,
+    &quot;python&quot;: &quot;3.16.0a3&quot;,
+    &quot;machine&quot;: &quot;aarch64&quot;,
+    &quot;kernel&quot;: &quot;7.3.7-orbstack&quot;,
+    &quot;trace_build_run&quot;: &quot;passed&quot;,
+    &quot;seccomp_cases&quot;: [
+      &quot;child-exec&quot;,
+      &quot;chmod&quot;,
+      &quot;exec&quot;,
+      &quot;fork&quot;,
+      &quot;heap-query&quot;,
+      &quot;rename&quot;,
+      &quot;socket&quot;,
+      &quot;socketpair&quot;,
+      &quot;spawn&quot;,
+      &quot;thread-socket&quot;,
+      &quot;truncate&quot;,
+      &quot;unlink&quot;,
+      &quot;without-hook&quot;
+    ],
+    &quot;unprivileged_attach&quot;: &quot;refused before workload&quot;
+  }
+]</pre></details><details><summary>x86-64 guest console</summary><pre>Linux (none) 6.12.123+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.123-1 (2026-12-29) x86_64 GNU/Linux
+7eb30e26eb92c9f3fa3cf18a86ea664f3ab8b198c9edf2b7635d23282d7d3c8f  /opt/secimport
+Python 3.13.5
+secimport 0.12.0-rc.1
+{&quot;tracer_loss&quot;: &quot;workload terminated&quot;, &quot;python&quot;: &quot;3.13.5&quot;, &quot;machine&quot;: &quot;x86_64&quot;, &quot;kernel&quot;: &quot;6.12.123+deb13-amd64&quot;, &quot;trace_build_run&quot;: &quot;passed&quot;, &quot;seccomp_cases&quot;: [&quot;child-exec&quot;, &quot;chmod&quot;, &quot;exec&quot;, &quot;fork&quot;, &quot;heap-query&quot;, &quot;rename&quot;, &quot;socket&quot;, &quot;socketpair&quot;, &quot;spawn&quot;, &quot;thread-socket&quot;, &quot;truncate&quot;, &quot;unlink&quot;, &quot;without-hook&quot;]}
+SUITE_OK
+[   31.773320] reboot: Power down</pre></details><details><summary>Ubuntu failure and wheel retest</summary><pre>test_secure_import_supervises_nested_calls_in_optimized_python (test_native_bpf_linux.TestNativeBPFOnLinux.test_secure_import_supervises_nested_calls_in_optimized_python)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File &quot;/tmp/tests/test_native_bpf_linux.py&quot;, line 50, in test_secure_import_supervises_nested_calls_in_optimized_python
+    self.assertEqual(result.returncode, -9, result.stderr)
+AssertionError: 1 != -9 : LOADER_ERROR: attach function__entry: No such file or directory
+LOADER_ERROR: attach function__return: No such file or directory
+Traceback (most recent call last):
+  File &quot;&lt;string&gt;&quot;, line 1, in &lt;module&gt;
+  File &quot;/tmp/secimport/sandbox_helper.py&quot;, line 34, in secure_import
+    if not supervise(
+           ^^^^^^^^^^
+  File &quot;/tmp/secimport/backends/ebpf/native.py&quot;, line 217, in supervise_import
+    raise NativeBPFError(&quot;The native module supervisor failed to attach.&quot;)
+secimport.backends.ebpf.native.NativeBPFError: The native module supervisor failed to attach.
+
+
+----------------------------------------------------------------------
+Ran 41 tests in 0.400s
+
+FAILED (failures=1, skipped=3)
+
+
+Wheel retest
+test_create_bpftrace_script_for_module (test_bpftrace_backend.TestEBPFBackend.test_create_bpftrace_script_for_module) ... ok
+test_create_bpftrace_script_for_nonexisting_module (test_bpftrace_backend.TestEBPFBackend.test_create_bpftrace_script_for_nonexisting_module) ... ok
+test_render_bpftrace_template (test_bpftrace_backend.TestEBPFBackend.test_render_bpftrace_template) ... ok
+test_run_bpftrace_script_for_module (test_bpftrace_backend.TestEBPFBackend.test_run_bpftrace_script_for_module) ... ok
+test_run_bpftrace_with_none_module_raises_error (test_bpftrace_backend.TestEBPFBackend.test_run_bpftrace_with_none_module_raises_error) ... ok
+test_create_dtrace_script_for_module (test_dtrace_backend.TestDtraceBackend.test_create_dtrace_script_for_module) ... skipped &#x27;requires a DTrace-enabled host&#x27;
+test_non_destructive_mode_removes_destructive_header (test_dtrace_backend.TestDtraceBackend.test_non_destructive_mode_removes_destructive_header) ... skipped &#x27;requires a DTrace-enabled host&#x27;
+test_python_api_preserves_native_arguments_and_exit (test_native_bpf.TestLinuxCLI.test_python_api_preserves_native_arguments_and_exit) ... ok
+test_stop_and_kill_cannot_both_be_set (test_native_bpf.TestLinuxCLI.test_stop_and_kill_cannot_both_be_set) ... ok
+test_allow_file_keeps_long_module_names_and_rejects_unknown_syscalls (test_native_bpf.TestNativeBPF.test_allow_file_keeps_long_module_names_and_rejects_unknown_syscalls) ... ok
+test_allow_file_resolves_names_for_the_requested_architecture (test_native_bpf.TestNativeBPF.test_allow_file_resolves_names_for_the_requested_architecture) ... ok
+test_empty_policy_writes_an_empty_allow_file (test_native_bpf.TestNativeBPF.test_empty_policy_writes_an_empty_allow_file) ... ok
+test_find_policy_accepts_a_yaml_path_directly (test_native_bpf.TestNativeBPF.test_find_policy_accepts_a_yaml_path_directly) ... ok
+test_find_policy_accepts_the_yaml_next_to_a_sandbox_name (test_native_bpf.TestNativeBPF.test_find_policy_accepts_the_yaml_next_to_a_sandbox_name) ... ok
+test_find_policy_names_the_missing_file (test_native_bpf.TestNativeBPF.test_find_policy_names_the_missing_file) ... ok
+test_loader_command_refuses_to_run_off_linux (test_native_bpf.TestNativeBPF.test_loader_command_refuses_to_run_off_linux) ... skipped &#x27;this assertion is for a non-Linux host&#x27;
+test_missing_explicit_policy_does_not_select_another_policy (test_native_bpf.TestNativeBPF.test_missing_explicit_policy_does_not_select_another_policy) ... ok
+test_module_names_fit_a_site_packages_path (test_native_bpf.TestNativeBPF.test_module_names_fit_a_site_packages_path) ... ok
+test_names_file_uses_the_architecture_table (test_native_bpf.TestNativeBPF.test_names_file_uses_the_architecture_table) ... ok
+test_resolve_usdt_path_keeps_a_real_library_path (test_native_bpf.TestNativeBPF.test_resolve_usdt_path_keeps_a_real_library_path) ... ok
+test_sandbox_command_embeds_the_allowlist_and_the_action (test_native_bpf.TestNativeBPF.test_sandbox_command_embeds_the_allowlist_and_the_action) ... ok
+test_shipped_objects_are_elf_files_for_both_architectures (test_native_bpf.TestNativeBPF.test_shipped_objects_are_elf_files_for_both_architectures) ... ok
+test_trace_command_does_not_invoke_bpftrace (test_native_bpf.TestNativeBPF.test_trace_command_does_not_invoke_bpftrace) ... ok
+test_object_path_follows_the_linux_architecture (test_native_bpf.TestObjectSelection.test_object_path_follows_the_linux_architecture) ... ok
+test_allowing_every_syscall_lets_the_process_finish (test_native_bpf_linux.TestNativeBPFOnLinux.test_allowing_every_syscall_lets_the_process_finish) ... hello-from-target
+ok
+test_cli_round_trip_and_target_exit_code (test_native_bpf_linux.TestNativeBPFOnLinux.test_cli_round_trip_and_target_exit_code) ... ok
+test_empty_allowlist_kills_the_process (test_native_bpf_linux.TestNativeBPFOnLinux.test_empty_allowlist_kills_the_process) ... [SECURITY PROFILE VIOLATED]: &lt;frozen genericpath&gt; called syscall newfstatat (79) pid 4067665
+ok
+test_nested_calls_and_new_threads_restore_the_calling_module (test_native_bpf_linux.TestNativeBPFOnLinux.test_nested_calls_and_new_threads_restore_the_calling_module) ... ok
+test_secure_import_supervises_nested_calls_in_optimized_python (test_native_bpf_linux.TestNativeBPFOnLinux.test_secure_import_supervises_nested_calls_in_optimized_python) ... ok
+test_trace_records_write_under_the_full_module_path (test_native_bpf_linux.TestNativeBPFOnLinux.test_trace_records_write_under_the_full_module_path) ... hello-from-target
+ok
+test_build_refuses_to_overwrite_its_input (test_native_supervisor.TestPolicyOutputs.test_build_refuses_to_overwrite_its_input) ... secimport: invalid or duplicate output /tmp/tmpcpy3dp0u/trace.log
+ok
+test_build_module_sandbox_from_yaml_template (test_sandbox_helper.TestSecImport.test_build_module_sandbox_from_yaml_template) ... ok
+test_failed_supervisor_aborts_the_import (test_sandbox_helper.TestSecImport.test_failed_supervisor_aborts_the_import) ... ok
+test_import_starts_supervision (test_sandbox_helper.TestSecImport.test_import_starts_supervision) ... ok
+test_cli_help_and_invalid_options (test_secimport_cli.TestSecImportCLI.test_cli_help_and_invalid_options) ... ok
+test_cli_propagates_target_exit_and_signal (test_secimport_cli.TestSecImportCLI.test_cli_propagates_target_exit_and_signal) ... ok
+test_heap_requirement_is_specific_to_launched_python (test_secimport_cli.TestSecImportCLI.test_heap_requirement_is_specific_to_launched_python) ... ok
+test_incomplete_native_trace_cannot_replace_a_policy (test_secimport_cli.TestSecImportCLI.test_incomplete_native_trace_cannot_replace_a_policy) ... secimport: incomplete native trace
+ok
+test_linux_build_with_punctuation_and_duplicate_records (test_secimport_cli.TestSecImportCLI.test_linux_build_with_punctuation_and_duplicate_records) ... secimport: trace contains no syscall records
+ok
+test_aarch64_write_is_64 (test_syscall_table.TestSyscallTable.test_aarch64_write_is_64) ... ok
+test_x86_64_write_is_1 (test_syscall_table.TestSyscallTable.test_x86_64_write_is_1) ... ok
+
+----------------------------------------------------------------------
+Ran 41 tests in 0.594s
+
+OK (skipped=3)</pre></details><details><summary>Local Rust and Python checks</summary><pre>Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.26s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/main.rs (target/debug/deps/secimport-1665c62033d833d9)
+
+running 5 tests
+test policy::tests::leading_blank_line_cannot_hide_an_incomplete_trace ... ok
+test policy::tests::incomplete_trace_is_rejected ... ok
+test policy::tests::punctuation_and_legacy_records ... ok
+test policy::tests::only_launched_python_gets_the_heap_requirement ... ok
+test policy::tests::allowlist_uses_native_numbers_and_rejects_unknown_syscalls ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+.....ss.................ssssss...........
+----------------------------------------------------------------------
+Ran 41 tests in 0.231s
+
+OK (skipped=8)</pre></details><details><summary>Package checks and local SHA-256</summary><pre>Verified secimport/backends/ebpf/bin/aarch64/secimport in both distributions
+Verified secimport/backends/ebpf/bin/aarch64/secimport-loader in both distributions
+Verified secimport/backends/ebpf/bin/aarch64/libsecimport_sdt.so in both distributions
+Verified secimport/backends/ebpf/secimport.aarch64.bpf.o in both distributions
+Verified secimport/backends/ebpf/bin/x86_64/secimport in both distributions
+Verified secimport/backends/ebpf/bin/x86_64/secimport-loader in both distributions
+Verified secimport/backends/ebpf/bin/x86_64/libsecimport_sdt.so in both distributions
+Verified secimport/backends/ebpf/secimport.x86_64.bpf.o in both distributions
+Checking dist/secimport-0.12.0rc1-py3-none-any.whl: PASSED
+Checking dist/secimport-0.12.0rc1.tar.gz: PASSED
+secimport 0.12.0-rc.1
+
+4e41badb018d20ffa728a3baa7ae952d390a7b6e44b829559bf9dd62133a06ed  secimport-0.12.0rc1-py3-none-any.whl
+b2028521328ab7bd4e9d57a438a80eff0d43f0928ccf69469caf8eee39b95005  secimport-0.12.0rc1.tar.gz</pre></details></section><section><h2>Before you publish</h2>
+<ol><li>Check that the release commit includes the reviewed branch and both native builds.</li>
+<li>Require <b>Linux native backend</b> to pass on <code>ubuntu-24.04</code> and <code>ubuntu-24.04-arm</code>, followed by the package job. A manual run is available without publishing.</li>
+<li>Verify that <code>PYPI_API_TOKEN</code> can publish secimport. The workflows passed actionlint 1.7.12 locally. Publishing credentials are only used by the release workflow.</li>
+<li>Publish a GitHub prerelease tagged <code>v0.12.0rc1</code> on that green commit. Publishing triggers the tests again and uploads the distributions from that run to PyPI. The tag check accepted the RC with and without a leading v and rejected <code>v0.12.0</code>.</li></ol>
+<p class="note">The RC tag and PyPI version were absent at review time.</p><details><summary>Reproduce on each native Linux runner</summary><pre>rustup target add &quot;$(uname -m)-unknown-linux-musl&quot;
+CLANG=/usr/bin/clang scripts/build_native.sh
+scripts/check.sh
+sudo mountpoint -q /sys/kernel/tracing || sudo mount -t tracefs tracefs /sys/kernel/tracing
+sudo env SECIMPORT_TEST_BPF=1 PYTHONPATH=&quot;$PWD&quot; /usr/bin/python3 -m unittest discover -s tests -v
+for image in python:3.11-slim python:3.14-slim python:latest python:slim python:alpine python:3.16-rc-slim; do
+    docker pull &quot;$image&quot;
+done
+cli=&quot;secimport/backends/ebpf/bin/$(uname -m)/secimport&quot;
+python3 scripts/test_images.py --binary &quot;$cli&quot; --tracefs /sys/kernel/tracing --report /tmp/image-report.json
+sudo python3 scripts/benchmark.py &quot;$cli&quot;
+# In the package job after both runner archives have been unpacked
+python -m build
+python scripts/check_dist.py
+python -m twine check --strict dist/*</pre></details></section><footer><span>secimport · local review</span><a href="https://github.com/avilum/secimport/actions">GitHub Actions ↗</a></footer></main></html>

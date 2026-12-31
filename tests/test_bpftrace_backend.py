@@ -1,6 +1,6 @@
+from pathlib import Path
 import unittest
 import os
-import sys
 
 
 from secimport.backends.bpftrace_backend.bpftrace_backend import (
@@ -8,18 +8,11 @@ from secimport.backends.bpftrace_backend.bpftrace_backend import (
     create_bpftrace_script_for_module,
     run_bpftrace_script_for_module,
 )
+import sys
 from secimport.backends.common.utils import BASE_DIR_NAME
 
 
 class TestEBPFBackend(unittest.TestCase):
-    def setUp(self) -> None:
-
-        try:
-            os.remove(BASE_DIR_NAME)
-        except (FileNotFoundError, PermissionError, IsADirectoryError):
-            ...
-        return super().setUp()
-
     def test_run_bpftrace_with_none_module_raises_error(self):
         with self.assertRaises(ModuleNotFoundError):
             create_bpftrace_script_for_module(
@@ -44,13 +37,11 @@ class TestEBPFBackend(unittest.TestCase):
             log_python_calls=True,
             destructive=True,
         )
-        self.assertEqual(
-            bpftrace_script_file_path, "/tmp/.secimport/bpftrace_sandbox_this.bt"
-        )
+        self.assertEqual(bpftrace_script_file_path, str(BASE_DIR_NAME / "bpftrace_sandbox_this.bt"))
         self.assertTrue(os.path.exists(bpftrace_script_file_path))
-        bpftrace_file_content = open(bpftrace_script_file_path).read()
-        self.assertTrue("system" in bpftrace_file_content)
-        self.assertTrue(sys.executable in bpftrace_file_content)
+        bpftrace_file_content = Path(bpftrace_script_file_path).read_text()
+        self.assertTrue('signal("SIGKILL")' in bpftrace_file_content)
+        self.assertIn(sys.executable, bpftrace_file_content)
 
     def test_run_bpftrace_script_for_module(self):
         res = run_bpftrace_script_for_module(
@@ -80,7 +71,7 @@ class TestEBPFBackend(unittest.TestCase):
             log_python_calls=True,
             destructive=True,
         )
-        bpftrace_file_content = open(bpftrace_script_file_path).read()
+        bpftrace_file_content = Path(bpftrace_script_file_path).read_text()
         # Making sure all the template variables (start with '###') were successfully replaced in the function.
         self.assertTrue("###" not in bpftrace_file_content)
 
@@ -95,7 +86,7 @@ class TestEBPFBackend(unittest.TestCase):
             log_python_calls=True,
             destructive=True,
         )
-        self.assertTrue("system(" in bpftrace_file_content)
+        self.assertTrue('signal("SIGKILL")' in bpftrace_file_content)
         self.assertTrue("http" in bpftrace_file_content)
 
 

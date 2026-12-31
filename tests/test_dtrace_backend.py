@@ -1,3 +1,5 @@
+from pathlib import Path
+from secimport.backends.common.utils import BASE_DIR_NAME
 import unittest
 from secimport.backends.dtrace_backend.dtrace_backend import (
     create_dtrace_script_for_module,
@@ -5,6 +7,9 @@ from secimport.backends.dtrace_backend.dtrace_backend import (
 import os
 
 
+@unittest.skipUnless(
+    os.environ.get("SECIMPORT_TEST_DTRACE") == "1", "requires a DTrace-enabled host"
+)
 class TestDtraceBackend(unittest.TestCase):
     def test_create_dtrace_script_for_module(self):
         dtrace_script_file_path = create_dtrace_script_for_module(
@@ -17,11 +22,9 @@ class TestDtraceBackend(unittest.TestCase):
             log_python_calls=True,
             destructive=True,
         )
-        self.assertEqual(
-            dtrace_script_file_path, "/tmp/.secimport/dtrace_sandbox_this.d"
-        )
+        self.assertEqual(dtrace_script_file_path, str(BASE_DIR_NAME / "dtrace_sandbox_this.d"))
         self.assertTrue(os.path.exists(dtrace_script_file_path))
-        dtrace_file_content = open(dtrace_script_file_path).read()
+        dtrace_file_content = Path(dtrace_script_file_path).read_text()
         self.assertTrue("option destructive" in dtrace_file_content)
 
     def test_non_destructive_mode_removes_destructive_header(self):
@@ -35,7 +38,7 @@ class TestDtraceBackend(unittest.TestCase):
             log_python_calls=True,
             destructive=False,
         )
-        dtrace_file_content = open(dtrace_script_file_path).read()
+        dtrace_file_content = Path(dtrace_script_file_path).read_text()
         self.assertTrue("###DESTRUCTIVE###" not in dtrace_file_content)
 
 
