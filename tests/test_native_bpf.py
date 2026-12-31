@@ -81,7 +81,7 @@ class TestNativeBPF(unittest.TestCase):
 
     def test_resolve_usdt_path_keeps_a_real_library_path(self):
         self.assertEqual(
-            resolve_usdt_path(10, "/tmp/.secimport/libsecimport_sdt.so"),
+            resolve_usdt_path(os.getpid(), "/tmp/.secimport/libsecimport_sdt.so"),
             "/tmp/.secimport/libsecimport_sdt.so",
         )
 
@@ -165,12 +165,12 @@ class TestNativeBPF(unittest.TestCase):
     @unittest.skipUnless(yaml, "PyYAML is not installed")
     def test_trace_command_does_not_invoke_bpftrace(self):
         with _linux_loader():
-            argv = trace_callback("/tmp/trace.log")(99, "/tmp/libsecimport_sdt.so")
+            argv = trace_callback("/tmp/trace.log")(os.getpid(), "/tmp/libsecimport_sdt.so")
         self.assertEqual(argv[0], "/opt/secimport-loader")
         self.assertNotIn("bpftrace", argv)
         self.assertEqual(_flag(argv, "--mode"), "trace")
         self.assertEqual(_flag(argv, "--action"), "none")
-        self.assertEqual(_flag(argv, "--pid"), "99")
+        self.assertEqual(_flag(argv, "--pid"), str(os.getpid()))
         self.assertEqual(_flag(argv, "--usdt"), "/tmp/libsecimport_sdt.so")
         self.assertEqual(_flag(argv, "--output"), "/tmp/trace.log")
         self.assertNotIn("--allow", argv)
@@ -182,7 +182,7 @@ class TestNativeBPF(unittest.TestCase):
         with _linux_loader():
             from secimport.backends.common.syscall_table import active_syscall_maps
 
-            argv = sandbox_callback("/tmp/sandbox.log", policy, "kill")(5, "/tmp/lib.so")
+            argv = sandbox_callback("/tmp/sandbox.log", policy, "kill")(os.getpid(), "/tmp/lib.so")
             write_number = active_syscall_maps()[1]["write"]
         self.assertEqual(_flag(argv, "--mode"), "sandbox")
         self.assertEqual(_flag(argv, "--action"), "kill")
