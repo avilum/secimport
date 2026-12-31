@@ -1,9 +1,4 @@
-#! /bin/bash
-echo "Running tests..."
-echo "#!/bin/bash" > /tmp/secimport
-echo "/workspace/Python-3.11.8/python -m secimport.cli" > /tmp/secimport && chmod +x /tmp/secimport
-export PATH=/tmp/:$PATH
-export alias secimport="/workspace/Python-3.11.8/python -m secimport.cli"
-cd /workspace
-
-/workspace/Python-3.11.8/python -m pip install coverage pytest && /workspace/Python-3.11.8/python -m coverage run -m pytest --ignore="tests/test_dtrace_backend.py" --ignore="tests/test_secimport_cli.py" tests  && /workspace/Python-3.11.8/python -m coverage report -m --skip-empty --omit=\"*/tests/*\"
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+exec python3 -m unittest discover -s tests "$@"

@@ -1,14 +1,11 @@
-<!-- START doctoc generated TOC please keep comment here to allow auto update -->
-<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
-**Table of Contents**  *generated with [DocToc](https://github.com/thlorenz/doctoc)*
+# macOS
 
-- [Mac users](#mac-users)
+Use Docker with a BPF-enabled Linux VM to trace Linux Python applications.
+Select the Linux executable matching the VM architecture. The image matrix
+runs the interpreter inside each official image and reports the VM kernel.
+[Docker guide](../docker/README.md)
 
-<!-- END doctoc generated TOC please keep comment here to allow auto update -->
-
-## Mac users
-To use dtrace and to access moduels names in the kernel, you should disable SIP (System Integrity Protection) for dtrace. You can disable it for dtrace only:
-  - boot into recovery mode using `command + R`.
-  -  When recovery mode screen is show, open Utilities -> Terminal
-  - `csrutil disable`
-  - `csrutil enable --without dtrace`
+The Python package also provides a legacy DTrace backend for host-native
+`secure_import`. It requires a DTrace-enabled CPython and host permission to
+attach DTrace. Linux seccomp policies and Linux syscall numbers apply inside
+the Linux VM. The Docker suite exercises Linux behavior only.

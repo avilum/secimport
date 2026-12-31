@@ -1,0 +1,79 @@
+name: Linux native backend
+
+on: [push, pull_request, workflow_dispatch, workflow_call]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Build from source and check the locked Rust project
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang gcc pkg-config libc6-dev libbpf-dev libelf-dev zlib1g-dev python3-yaml
+          rustup target add "$(uname -m)-unknown-linux-musl"
+          CLANG=/usr/bin/clang scripts/build_native.sh
+          cargo fmt --all -- --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+      - name: Prepare tracefs for both test suites
+        run: sudo mountpoint -q /sys/kernel/tracing || sudo mount -t tracefs tracefs /sys/kernel/tracing
+      - name: Exercise the Python API and packaged Rust CLI
+        run: sudo env SECIMPORT_TEST_BPF=1 PYTHONPATH="$PWD" /usr/bin/python3 -m unittest discover -s tests
+      - name: Resolve the official images
+        run: |
+          for image in python:3.11-slim python:3.14-slim python:latest python:slim python:alpine python:3.16-rc-slim; do
+            docker pull "$image"
+          done
+      - name: Trace and enforce offline on the native kernel
+        run: |
+          python3 scripts/test_images.py --binary "secimport/backends/ebpf/bin/$(uname -m)/secimport" \
+            --tracefs /sys/kernel/tracing --report /tmp/image-report.json
+      - name: Preserve tested binaries and executable modes
+        working-directory: secimport/backends/ebpf
+        run: tar czf /tmp/native.tgz "bin/$(uname -m)" "secimport.$(uname -m).bpf.o"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: native-${{ matrix.runner }}
+          path: /tmp/native.tgz
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: image-report-${{ matrix.runner }}
+          path: /tmp/image-report.json
+
+  package:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: native-*
+          path: /tmp/secimport-native
+      - name: Build and verify both distributions
+        run: |
+          for runner in ubuntu-24.04 ubuntu-24.04-arm; do
+            tar xzf "/tmp/secimport-native/native-$runner/native.tgz" -C secimport/backends/ebpf
+          done
+          python -m pip install build twine
+          python -m build
+          python scripts/check_dist.py
+          python -m twine check --strict dist/*
+          python -m pip install dist/*.whl
+          cd /tmp
+          secimport --version
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: distributions
+          path: dist/*
+          if-no-files-found: error

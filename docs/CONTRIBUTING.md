@@ -1,17 +1,30 @@
-<!-- START doctoc generated TOC please keep comment here to allow auto update -->
-<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
-**Table of Contents**  *generated with [DocToc](https://github.com/thlorenz/doctoc)*
-
-- [Contributing](#contributing)
-
-<!-- END doctoc generated TOC please keep comment here to allow auto update -->
-
 # Contributing
-1. Fork this repo ^
-2. Install `poetry`, `pre-commit`, `doctoc` (Run `python3 -m pip install poetry pre-commit doctoc`)
-3. Run `poetry install` and `pre-commit install` from the root directory of the project.
-4. Add your feature/bugfixes/changes (see [Roadmap](#roadmap) if your are looking for Ideas)
-5. Run `./scripts/check.sh` to correct the code styling and lint using pre-commit hooks.
-   1. run `git add .` if the script modified any files.
-   2. commit the changes using `git commit `
-6. Create a pull request with a desriptive title :)
+
+The Rust command parser, policy builder and supervisor are under `src/`. The
+kernel code, libbpf loader and CPython probe bootstrap are under
+`secimport/backends/ebpf/`. Changes to embedded inputs require rebuilding the
+Rust executable. CI rebuilds on native AArch64 and x86-64 runners before testing.
+
+```sh
+python3 -m pip install .
+scripts/check.sh
+```
+
+The checks cover Rust formatting, Clippy, Rust unit tests and the Python API.
+For kernel or supervisor changes, rebuild the native assets, exercise the image
+matrix and include the matching architecture and kernel in the pull request.
+The matrix writes resolved image digests to its JSON report.
+[Build instructions](INSTALL.md) · [Kernel integration tests](TESTING.md)
+
+## Before a GitHub release
+
+Wait for **Linux native backend** to pass on the commit you plan to tag.
+The two Linux jobs test the architecture-specific executables. The package
+job builds the source archive and wheel, compares their native files with
+the tested builds, runs Twine and starts the installed CLI outside the checkout.
+You can rerun this workflow manually without publishing.
+
+Check that the repository has a valid `PYPI_API_TOKEN` for secimport.
+Publishing a GitHub release, including a prerelease, repeats the checks
+and uploads those distributions to PyPI. Use the version in `pyproject.toml`
+with an optional leading `v`, for example `v0.12.0rc1`.

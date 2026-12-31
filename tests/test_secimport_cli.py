@@ -1,121 +1,77 @@
+import json
 import os
 import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from secimport.cli import SecImportCLI, SECIMPORT_ROOT
+import yaml
+from secimport.cli import SecImportCLI, main
 
 
 class TestSecImportCLI(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        import sys
+    def test_cli_help_and_invalid_options(self):
+        for args, expected in [(["--help"], 0), (["trace-pid"], 2), (["run", "--unknown"], 2)]:
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    [sys.executable, "-m", "secimport.cli", *args], capture_output=True
+                )
+                self.assertEqual(result.returncode, expected)
 
-        sys.path.append(SECIMPORT_ROOT)
+    def test_linux_build_with_punctuation_and_duplicate_records(self):
+        with tempfile.TemporaryDirectory() as directory:
+            previous = os.getcwd()
+            os.chdir(directory)
+            self.addCleanup(os.chdir, previous)
+            trace = Path("trace input.log")
+            trace.write_text(
+                "header\n@modules_syscalls[, read]: 4\n"
+                "@modules_syscalls[/example, app.py, write]: 7\n"
+                "@modules_syscalls[/example, app.py, write]: 2\n"
+            )
+            self.assertEqual(main(["build", "--trace-file", str(trace)]), 0)
+            modules = yaml.safe_load(Path("policy.yaml").read_text())["modules"]
+            self.assertEqual(modules["/example, app.py"]["syscall_allowlist"], ["write"])
+            self.assertEqual(
+                json.loads(Path("policy.json").read_text())["general_requirements"], ["read"]
+            )
+            self.assertEqual(Path("syscalls.txt").read_text(), "read, write")
+            self.assertFalse(Path("sandbox.log").exists())
+            self.assertFalse(Path("sandbox.bt").exists())
+            trace.write_text("no samples\n")
+            with self.assertRaises(ValueError):
+                SecImportCLI.build(str(trace))
 
-    def test_e2e(self):
-        temp_script_path = "/tmp/.test_code.py"
-        with open(temp_script_path, "w") as f:
-            f.write('import os; os.system("echo hi");')
+    def test_incomplete_native_trace_cannot_replace_a_policy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            trace = Path(directory) / "trace.log"
+            trace.write_text("# secimport trace v1\n@modules_syscalls[, write]: 1\n")
+            with self.assertRaises(ValueError):
+                SecImportCLI.build(str(trace))
 
-        cmd = f"/workspace/Python-3.11.8/python -m secimport.cli trace --entrypoint {temp_script_path} -o /tmp/.example.log"
-        subprocess.run(cmd.split())
+    def test_heap_requirement_is_specific_to_launched_python(self):
+        from secimport._portable_build import build
 
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli -m secimport.cli build --trace-file /tmp/.example.log"
-        subprocess.run(cmd.split())
+        with tempfile.TemporaryDirectory() as directory:
+            previous = os.getcwd()
+            os.chdir(directory)
+            self.addCleanup(os.chdir, previous)
+            for marker in ("", "# runtime: cpython\n"):
+                Path("trace.log").write_text(
+                    f"# secimport trace v1\n{marker}@modules_syscalls[app.py, write]: 1\n"
+                    "# secimport complete\n"
+                )
+                for builder in (build, SecImportCLI.build):
+                    builder("trace.log", "policy.json", "policy.yaml", "syscalls.txt", False)
+                    policy = yaml.safe_load(Path("policy.yaml").read_text())["modules"]
+                    self.assertEqual("general_requirements" in policy, bool(marker))
+                    self.assertEqual(Path("syscalls.txt").read_text(), "brk, write" if marker else "write")
 
-        cmd = f"/workspace/Python-3.11.8/python -m secimport.cli run  --entrypoint {temp_script_path}"
-        subprocess.run(cmd.split())
-
-        # TODO: assert
-
-    def test_help_command_runs_without_errors(self):
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli --help"
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 0)
-
-    def test_trace_pid_without_pid_raises_error(self):
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli trace_pid"
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 2)
-
-    def test_build_command_without_default_file_raises_error(self):
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli build"
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 1)
-
-    def test_run_command_runs_without_errors(self):
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli run"
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 0)
-
-    def test_run_command_with_entrypoint_option_runs_without_errors(self):
-        cmd = (
-            "/workspace/Python-3.11.8/python -m secimport.cli run --entrypoint this.py"
-        )
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 0)
-
-    def test_run_command_with_sandbox_executable_and_pid_options_runs_without_errors(
-        self,
-    ):
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli run --sandbox_executable /path/to/my_sandbox.bt --pid 1"
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 0)
-
-    def test_create_profile_from_trace_method_creates_yaml_template_file(self):
-        filename = "test_traced_modules.yaml"
-        SecImportCLI._SecImportCLI__create_profile_from_trace(
-            "trace.log", output_yaml_file=filename
-        )
-        self.assertTrue(os.path.isfile(filename))
-
-    def test_create_profile_from_trace_method_creates_json_template_file(self):
-        filename = "test_traced_modules.json"
-        SecImportCLI._SecImportCLI__create_profile_from_trace(
-            "trace.log", output_json_file=filename
-        )
-        self.assertTrue(os.path.isfile(filename))
-
-    def test_help_command(self):
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli --help"
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 0)
-
-    def test_fuzz_trace_command(self):
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli trace --invalid_option"
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 2)
-
-    def test_fuzz_trace_pid_command(self):
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli trace_pid --invalid_option"
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 2)
-
-    def test_fuzz_build_command(self):
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli build --invalid_option"
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 2)
-
-    def test_fuzz_run_command(self):
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli run --invalid_option"
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 2)
-
-    def test_run_command(self):
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli run"
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 0)
-
-    def test_fuzz_run_command_with_entrypoint_option(self):
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli run --entrypoint=/invalid_path/main.py"
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 0)
-
-    def test_fuzz_run_command_with_sandbox_executable_and_pid_options(self):
-        cmd = "/workspace/Python-3.11.8/python -m secimport.cli run --sandbox_executable=/invalid_path/sandbox.bt --pid=1"
-        proc = subprocess.run(cmd.split())
-        self.assertEqual(proc.returncode, 0)
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_cli_propagates_target_exit_and_signal(self):
+        for code, expected in [(7, 7), (-9, 137)]:
+            with self.subTest(code=code), patch("sys.platform", "linux"), patch(
+                "secimport.cli._executable", return_value="secimport"
+            ), patch("subprocess.run", return_value=subprocess.CompletedProcess([], code)):
+                self.assertEqual(main(["run", "--entrypoint", "test.py"]), expected)

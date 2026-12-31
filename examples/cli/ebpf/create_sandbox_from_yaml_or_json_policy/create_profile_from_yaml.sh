@@ -1,3 +1,4 @@
-#!/bin/bash
-echo "Generating a profile from example yaml..."
-python examples/yaml_template/create_profile_from_yaml.py secimport/profiles/example.yaml /tmp/example.d
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+exec python3 create_profile_from_yaml.py example.yaml "${1:-example}"

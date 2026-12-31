@@ -22,9 +22,6 @@ class Polynomial3(torch.nn.Module):
         a Tensor of output data. We can use Modules defined in the constructor as
         well as arbitrary operators on Tensors.
         """
-        import os
-
-        os.system("ps")
         return self.a + self.b * x + self.c * x**2 + self.d * x**3
 
     def string(self):
