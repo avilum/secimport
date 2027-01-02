@@ -1,5 +1,66 @@
 # Measuring overhead
 
+## Application benchmarks
+
+On 2027-01-02 we ran the standalone ARM64 CLI on Linux `7.3.7-orbstack`
+with CPython 3.11.18. The table gives **median elapsed milliseconds
+(min–max)** across seven fresh processes per mode. Total time includes
+imports, setup, warm-up, the measured loop and shutdown.
+
+| Workload | Plain Python | `run --seccomp` |
+| --- | ---: | ---: |
+| MobileNetV2, 30 forward passes | 384.77 (379.32–399.95) | 407.59 (402.11–418.60) |
+| MobileNetV2, total | 1432.74 (1415.84–1445.42) | 2046.98 (1999.55–2094.46) |
+| SQLite, 50,000 lookups | 26.27 (25.46–27.99) | 50.12 (49.89–51.53) |
+| SQLite, total | 49.05 (47.72–51.33) | 102.44 (100.88–115.88) |
+| FastAPI, 500 requests | 48.22 (47.73–48.85) | 193.64 (188.87–199.75) |
+| FastAPI, total | 297.99 (295.16–300.07) | 593.39 (584.01–641.87) |
+
+- [MobileNetV2](../scripts/benchmarks/mobilenet.py) uses PyTorch 2.8.0
+  and torchvision 0.23.0 with pretrained ImageNet V2 weights. One CPU thread,
+  FP32, evaluation and inference mode. Five warm-up passes precede 30 forwards
+  on a fixed synthetic 1×3×224×224 input. The timer excludes image decoding,
+  preprocessing, weight loading and output verification. We compare the hash
+  of all 1,000 output logits with a plain Python reference.
+- [SQLite](../scripts/benchmarks/sqlite_lookup.py) reads an in-memory table
+  of 10,000 rows by integer primary key. The result sum must equal 499,950,000.
+- [FastAPI](../scripts/benchmarks/web.py) 0.116.1 serves sequential GETs through
+  HTTPX 0.28.1's ASGI transport. Ten requests warm the route first. The timer
+  includes client work, routing, JSON serialization and response checks.
+  This measures in-process work without a server socket or network latency.
+
+The [runner](../scripts/benchmarks/run.py) pins the container to CPU 0, uses
+one training trace per workload, builds a policy, warms both commands once
+and alternates their order. It requires successful exits, matching results,
+a complete log and a write attributed to the script.
+
+**Policy caveat.** All 21 timed seccomp replays completed. SQLite and FastAPI
+reported no module violations. MobileNet produced 1, 3, 3, 2, 3, 5 and 1
+alerts respectively. All 18 were `mmap` calls attributed to modules that
+hadn't made that call during training. The process-wide filter allowed
+`mmap` because other modules used it. We kept the original generated policy
+and counted the alerts. Review representative traces before enabling
+`--kill-on-violation`. These timings include the cost of logging.
+
+### Reproduce
+
+From the checkout with Docker and a Linux kernel that permits eBPF tracing,
+run the following. The image build downloads the libraries and model weights.
+The benchmark itself runs offline with the [test container permissions](TESTING.md).
+
+```sh
+scripts/benchmarks/run.sh
+# Or pick one workload
+scripts/benchmarks/run.sh --case mobilenet --repeats 7
+```
+
+The tested executable had SHA-256
+`5a3539d7e4e322aa85a0a6ff8006771f612bec761613eb35f8fce1e6764666ee`.
+The [Dockerfile](../scripts/benchmarks/Dockerfile) pins the top-level packages.
+The base image tag and transitive dependencies may change.
+
+## Earlier microbenchmarks
+
 These are wall times from 2026-12-30 in milliseconds, reported as **median (min–max)**.
 [The benchmark](../scripts/benchmark.py) starts a fresh process each time,
 warms up each command once, then rotates the order over 15 rounds. All runs

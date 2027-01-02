@@ -13,12 +13,12 @@ use crate::{Build, Result};
 pub struct Module {
     #[serde(default)]
     destructive: bool,
-    syscall_allowlist: BTreeSet<String>,
+    pub syscall_allowlist: BTreeSet<String>,
 }
 
 #[derive(Deserialize, Serialize)]
 pub struct Policy {
-    modules: BTreeMap<String, Module>,
+    pub modules: BTreeMap<String, Module>,
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -58,8 +58,26 @@ pub fn read_allowlist(path: &Path, names: &Names) -> Result<(String, BTreeSet<u3
     Ok((table, union))
 }
 
-fn collect(reader: impl BufRead, destructive: bool) -> Result<Policy> {
-    let mut modules = BTreeMap::new();
+pub type Counts = BTreeMap<String, BTreeMap<String, u64>>;
+
+#[derive(Default, Serialize)]
+pub struct Records {
+    pub modules: Counts,
+    pub violations: Vec<String>,
+    #[serde(skip)]
+    launched_python: bool,
+}
+
+pub fn records(path: &Path) -> Result<Records> {
+    parse(
+        BufReader::new(fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?),
+        true,
+    )
+}
+
+fn parse(reader: impl BufRead, allow_sandbox: bool) -> Result<Records> {
+    let mut records = Records::default();
+    let modules = &mut records.modules;
     let mut native = false;
     let mut launched_python = false;
     let mut complete = false;
@@ -72,7 +90,9 @@ fn collect(reader: impl BufRead, destructive: bool) -> Result<Policy> {
             if native || !modules.is_empty() || complete {
                 return Err("unexpected trace header".into());
             }
-            if line != "# secimport trace v1" {
+            if line != "# secimport trace v1"
+                && !(allow_sandbox && line == "# secimport sandbox v1")
+            {
                 return Err("expected a trace log".into());
             }
             native = true;
@@ -89,13 +109,17 @@ fn collect(reader: impl BufRead, destructive: bool) -> Result<Policy> {
             launched_python = true;
             continue;
         }
+        if let Some(event) = line.strip_prefix("[SECURITY PROFILE VIOLATED]: ") {
+            records.violations.push(event.to_owned());
+            continue;
+        }
         let Some(record) = line.strip_prefix("@modules_syscalls[") else {
             continue;
         };
         let (key, count) = record
             .rsplit_once("]:")
             .ok_or_else(|| format!("malformed trace record at line {}", i + 1))?;
-        count.trim().parse::<u64>()?;
+        let count = count.trim().parse::<u64>()?;
         let (module, name) = key.rsplit_once(',').unwrap_or(("", key));
         let name = name.trim();
         if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
@@ -106,11 +130,12 @@ fn collect(reader: impl BufRead, destructive: bool) -> Result<Policy> {
         } else {
             module
         };
-        let config = modules.entry(module.to_owned()).or_insert_with(|| Module {
-            destructive,
-            syscall_allowlist: BTreeSet::new(),
-        });
-        config.syscall_allowlist.insert(name.to_owned());
+        let value = modules
+            .entry(module.to_owned())
+            .or_default()
+            .entry(name.to_owned())
+            .or_default();
+        *value = value.checked_add(count).ok_or("trace count overflow")?;
     }
     if native && !complete {
         return Err("incomplete native trace".into());
@@ -118,7 +143,26 @@ fn collect(reader: impl BufRead, destructive: bool) -> Result<Policy> {
     if modules.is_empty() {
         return Err("trace contains no syscall records".into());
     }
-    if launched_python {
+    records.launched_python = launched_python;
+    Ok(records)
+}
+
+fn collect(reader: impl BufRead, destructive: bool) -> Result<Policy> {
+    let records = parse(reader, false)?;
+    let mut modules: BTreeMap<_, _> = records
+        .modules
+        .into_iter()
+        .map(|(name, counts)| {
+            (
+                name,
+                Module {
+                    destructive,
+                    syscall_allowlist: counts.into_keys().collect(),
+                },
+            )
+        })
+        .collect();
+    if records.launched_python {
         // Heap layout can change when the bootstrap loads the seccomp filter.
         // Expose the allocator requirement in generated policies only. Never
         // add it when reading a policy supplied to run.
@@ -149,7 +193,13 @@ fn parent(path: &Path) -> &Path {
         .unwrap_or(Path::new("."))
 }
 
-pub fn build(args: Build) -> Result<()> {
+pub struct BuildSummary {
+    pub modules: usize,
+    pub unique_syscalls: usize,
+    pub policy: Policy,
+}
+
+pub fn build(args: Build) -> Result<BuildSummary> {
     let policy = collect(
         BufReader::new(
             fs::File::open(&args.trace_file)
@@ -166,6 +216,10 @@ pub fn build(args: Build) -> Result<()> {
         .values()
         .flat_map(|v| v.iter().map(String::as_str))
         .collect();
+    let stats = (
+        summary.len() - usize::from(policy.modules.contains_key("general_requirements")),
+        names.len(),
+    );
     let names = names.into_iter().collect::<Vec<_>>().join(", ");
     let nsjail = format!("#!/bin/sh\nexec nsjail -Ml -Mo --chroot / --port 8000 --user 99999 --group 99999 --seccomp_string 'ALLOW {{ {names} }} DEFAULT KILL' -- python3 -i\n");
     let outputs = [
@@ -199,7 +253,11 @@ pub fn build(args: Build) -> Result<()> {
     for (temp, path) in pending {
         temp.persist(path)?;
     }
-    Ok(())
+    Ok(BuildSummary {
+        modules: stats.0,
+        unique_syscalls: stats.1,
+        policy,
+    })
 }
 
 #[cfg(test)]

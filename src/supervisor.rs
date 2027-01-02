@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, Read, Write};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
@@ -185,7 +185,8 @@ impl Session {
         Ok(cmd)
     }
 
-    fn launch(&self, target: Target) -> Result<i32> {
+    fn launch(&self, mut target: Target, json: bool) -> Result<(i32, Option<i32>)> {
+        target.entrypoint = target.entrypoint.or(target.script);
         if let Some(path) = &target.entrypoint {
             check_output(&self.output, path)?;
         }
@@ -203,6 +204,9 @@ impl Session {
                 PathBuf::new()
             })
             .arg(target.entrypoint.unwrap_or_default());
+        if json {
+            command.stdout(Stdio::from(std::io::stderr().as_fd().try_clone_to_owned()?));
+        }
         // Only the guest copy of the socket survives exec. The application inherits
         // its original stdin/stdout, including terminal settings for interactive runs.
         unsafe {
@@ -270,11 +274,12 @@ impl Session {
             }
             wait_for_exit([&loader_fd])?;
         }
-        Ok(if INTERRUPTED.load(Ordering::Relaxed) {
+        let code = if INTERRUPTED.load(Ordering::Relaxed) {
             130
         } else {
             status_code(status)
-        })
+        };
+        Ok((code, status.signal()))
     }
 }
 
@@ -385,20 +390,25 @@ fn filter(allowed: &BTreeSet<u32>) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-pub fn dispatch(command: Commands) -> Result<i32> {
+pub fn dispatch(command: Commands, out: &crate::output::Output) -> Result<i32> {
     // Children receive their normal signal disposition on exec.
     unsafe {
         libc::signal(libc::SIGINT, interrupt as *const () as libc::sighandler_t);
         libc::signal(libc::SIGTERM, interrupt as *const () as libc::sighandler_t);
     }
     match command {
-        Commands::Trace(t) => Session::new(t.trace_log_file, None, "none", false)?.launch(t.target),
+        Commands::Trace(t) => {
+            let session = Session::new(t.trace_log_file, None, "none", false)?;
+            let status = session.launch(t.target, out.json)?;
+            out.finished(&session.output, status, true)
+        }
         Commands::TracePid {
             pid,
             trace_log_file,
         } => {
             let session = Session::new(trace_log_file, None, "none", false)?;
-            attached_status(session.loader(pid, false)?)
+            let status = attached_status(session.loader(pid, false)?)?;
+            out.finished(&session.output, (status, None), true)
         }
         Commands::Run(r) => {
             if r.stop_on_violation && r.kill_on_violation {
@@ -416,25 +426,32 @@ pub fn dispatch(command: Commands) -> Result<i32> {
                 "none"
             };
             let session = Session::new(r.sandbox_logfile, Some(&path), action, r.seccomp)?;
-            match r.pid {
-                Some(pid) => attached_status(session.loader(pid, false)?),
-                None => session.launch(r.target),
-            }
+            let status = match r.pid {
+                Some(pid) => attached_status(session.loader(pid, false)?).map(|code| (code, None)),
+                None => session.launch(r.target, out.json),
+            }?;
+            out.finished(&session.output, status, false)
         }
         Commands::Interactive => {
+            if out.json {
+                return Err("use trace, build and run separately for JSON".into());
+            }
             for args in [
                 ["secimport", "trace"],
                 ["secimport", "build"],
                 ["secimport", "run"],
             ] {
-                eprintln!("Starting {}", args[1]);
-                let code = crate::dispatch(Cli::parse_from(args).command)?;
+                let mut cli = Cli::parse_from(args);
+                cli.output = out.clone();
+                let code = crate::dispatch(cli)?;
                 if code != 0 {
                     return Ok(code);
                 }
             }
             Ok(0)
         }
-        Commands::Build(_) => unreachable!(),
+        Commands::Demo { example } => crate::demo::run(Some(example), out),
+        Commands::Doctor => crate::demo::run(None, out),
+        Commands::Build(_) | Commands::Report { .. } => unreachable!(),
     }
 }

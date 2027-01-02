@@ -95,7 +95,38 @@ def verify_attribution():
     assert f"@modules_syscalls[{app}, getppid]: 6" in records, records
 
 
+def verify_cli():
+    assert json.loads(execute("baseline", ["doctor", "--json"]))["ebpf"]
+    for example, call in (("dependency", "socket"), ("agent", "execve"), ("update", "getdents64")):
+        result = json.loads(execute("baseline", ["demo", example, "--json"]))
+        assert result["new_syscall"] == call
+        if example == "update":
+            assert call in result["added"]
+        else:
+            assert result["seccomp_exit"] == 159
+
+    trace = json.loads(execute("baseline", ["trace", str(APP), "--json"]))
+    assert trace["modules"][str(APP)]["write"] == 3
+    built = json.loads(execute("baseline", ["build", "--json"]))
+    assert built["unique_syscalls"] > 0
+    replay = json.loads(execute("baseline", ["run", str(APP), "--seccomp", "--json"]))
+    assert replay["exit_code"] == 0 and not replay["violations"]
+    assert "finished baseline" in execute("baseline", ["run", "--quiet", str(APP)])
+    earlier = Path("earlier.log")
+    earlier.write_text("@modules_syscalls[a,b.py, read]: 1\n")
+    Path("later.log").write_text(
+        earlier.read_text() + "@modules_syscalls[a,b.py, socket]: 2\n"
+        "@modules_syscalls[a,b.py, socket]: 3\n"
+    )
+    diff = json.loads(execute("baseline", ["report", "later.log", "--compare", str(earlier), "--json"]))
+    assert diff["modules"] == {"a,b.py": {"socket": 5}}
+    assert "socket" in execute("baseline", ["report", "later.log", "-v", "--no-color"])
+    Path("bad.log").write_text("# secimport trace v1\n" + earlier.read_text())
+    execute("baseline", ["report", "bad.log"], 1)
+
+
 def verify():
+    verify_cli()
     names = set(
         json.loads((Path("/opt/syscalls") / f"{platform.machine()}.json").read_text()).values()
     )
