@@ -43,6 +43,11 @@ The script compiles the C kernel program, native loader and shim, then builds
 the musl Rust supervisor with the locked crates. It installs the result in
 the architecture directory used by both packaging and Docker.
 
+To compile just the C loader, probe shim and eBPF programs, run `./build.sh`
+from the repository root on Linux with the same system packages. CodeQL
+uses this entry point to observe compilation. Run `scripts/build_native.sh`
+to embed changes in the Rust executable before building the Docker image.
+
 If the static link fails with undefined `eu_search_tree_init` on Debian
 trixie, use a self-contained `libelf.a` in the build environment. The
 release candidate was linked with Debian bookworm's static libelf archive.
